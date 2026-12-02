@@ -1,0 +1,6 @@
+13000 REM ===== app/Http/Middleware/VerifyCsrfToken.bas ===== LINES 13000-13999
+13010 REM TokenMismatchException, now with a line number.
+13020 IF PHASE$ = "AFTER" THEN RETURN
+13030 IF METHOD$ = "GET" OR METHOD$ = "HEAD" OR METHOD$ = "OPTIONS" THEN RETURN
+13040 IKEY$ = "_token": GOSUB 30600: IF IVAL$ = CSRF$ OR ENVIRON$("HTTP_X_CSRF_TOKEN") = CSRF$ THEN RETURN
+13050 STATUS% = 419: ERRMSG$ = "TOKEN MISMATCH ERROR": ERRDETAIL$ = "CSRF token mismatch. The page has expired.": GOSUB 34000: RETURN

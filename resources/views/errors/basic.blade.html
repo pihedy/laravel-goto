@@ -1,0 +1,9 @@
+@extends('layouts.app')
+@section('title', 'Error')
+@section('content')
+<p>RUN "{{ PATH$ }}"</p>
+<p class="err">{{ ERROR$ }}</p>
+<p class="dim">{{ DETAIL$ }}</p>
+<p class="dim">HTTP {{ CODE$ }} {{ REASON$ }}</p>
+<p>GOTO <a href="/">10</a></p>
+@endsection

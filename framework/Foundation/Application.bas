@@ -1,0 +1,19 @@
+100 REM ===== framework/Foundation/Application.bas ===== LINES 100-999
+110 REM The framework. It starts right after bootstrap/app.bas.
+120 DIM QK$(100), QV$(100), VDK$(100), VDV$(100), ENVK$(100), ENVV$(100)
+130 DIM MWS%(20), MWN$(20), SECN$(20), SECV$(20)
+140 ON ERROR GOTO 34500
+150 Q$ = CHR$(34): LF$ = CHR$(10)
+160 GOSUB 36000
+170 EKEY$ = "DB_DATABASE": GOSUB 36500: DBPATH$ = EVAL$
+180 IF DBPATH$ = "" THEN DBPATH$ = "database/data"
+190 EKEY$ = "APP_KEY": GOSUB 36500: S$ = EVAL$ + "|csrf": GOSUB 35500: CSRF$ = R$
+200 MODE$ = ENVIRON$("BASICTISAN_COMMAND")
+210 IF MODE$ <> "" THEN GOSUB 37000: END
+300 REM ---- one HTTP request, start to finish
+310 GOSUB 31000: REM new Response
+320 GOSUB 30000: REM Request::capture()
+330 IF TOOLONG% THEN STATUS% = 413: ERRMSG$ = "STRING TOO LONG ERROR": GOSUB 34000: GOTO 350
+340 GOSUB 32000: REM Router::dispatch()
+350 GOSUB 31900: REM Response::send()
+360 END
