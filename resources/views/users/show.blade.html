@@ -1,0 +1,12 @@
+@extends('layouts.app')
+@section('title', 'User')
+@section('content')
+<p>PRINT USER({{ ID$ }})</p>
+<table>
+<tr><th>ID</th><td>{{ ID$ }}</td></tr>
+<tr><th>NAME$</th><td>{{ NAME$ }}</td></tr>
+<tr><th>EMAIL$</th><td>{{ EMAIL$ }}</td></tr>
+<tr><th>CREATED$</th><td>{{ CREATED$ }}</td></tr>
+</table>
+<p>GOTO <a href="/users">/USERS</a></p>
+@endsection

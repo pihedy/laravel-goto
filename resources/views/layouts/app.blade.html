@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>@yield('title') · Laravel for BASIC</title>
+<style>
+  :root { --bg: #0a0f0b; --fg: #8dff9a; --dim: #3e8a4a; --hot: #ffd479; --err: #ff7a6b; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; background: #050705; }
+  body { font: 18px/1.45 ui-monospace, "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace;
+         color: var(--fg); text-transform: uppercase; letter-spacing: .04em; padding: 4vh 3vw; }
+  .crt { position: relative; max-width: 960px; margin: 0 auto; padding: 2.2rem 2.6rem; background: var(--bg);
+         border-radius: 18px; box-shadow: inset 0 0 80px rgba(0,0,0,.9), 0 0 0 10px #151a16, 0 0 0 12px #262d27, 0 20px 60px rgba(0,0,0,.6);
+         text-shadow: 0 0 6px rgba(141,255,154,.45); overflow: hidden; }
+  .crt::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+         background: repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0 2px, rgba(0,0,0,.22) 2px 3px); }
+  p, pre { margin: 0 0 .9em; white-space: pre-wrap; }
+  pre { font: inherit; }
+  a { color: var(--hot); text-decoration: none; }
+  a:hover { background: var(--hot); color: var(--bg); text-shadow: none; }
+  .dim { color: var(--dim); }
+  .err { color: var(--err); text-shadow: 0 0 6px rgba(255,122,107,.5); }
+  .banner { color: var(--hot); line-height: 1.1; font-size: 14px; }
+  table { border-collapse: collapse; margin: 0 0 .9em; }
+  td, th { padding: .1em 1.4em .1em 0; text-align: left; font-weight: normal; }
+  th { color: var(--dim); }
+  form { margin: 0 0 .9em; }
+  label { display: block; }
+  input, button { font: inherit; color: var(--fg); background: transparent; border: 0; border-bottom: 1px dashed var(--dim);
+         text-transform: uppercase; letter-spacing: inherit; padding: 0 .3em; outline: none; }
+  input:focus { border-bottom-color: var(--fg); }
+  button { border: 1px solid var(--fg); padding: 0 .8em; margin-top: .4em; cursor: pointer; }
+  button:hover { background: var(--fg); color: var(--bg); }
+  .cursor { display: inline-block; width: .62em; height: 1.05em; background: var(--fg); vertical-align: -.15em;
+         animation: blink 1.06s steps(1) infinite; box-shadow: 0 0 8px rgba(141,255,154,.6); }
+  @keyframes blink { 50% { opacity: 0; } }
+  footer { max-width: 960px; margin: 1.2rem auto 0; color: #4b5a4d; font-size: 12px; text-transform: none; letter-spacing: 0; text-align: center; }
+</style>
+</head>
+<body>
+<main class="crt">
+@yield('content')
+<p>READY.</p>
+<p><span class="cursor"></span></p>
+</main>
+<footer>Laravel for BASIC is an unofficial, satirical project, not affiliated with Laravel or Laravel Holdings Inc.</footer>
+</body>
+</html>

@@ -1,0 +1,360 @@
+#!/usr/bin/env bash
+#
+#  basictisan - Artisan, with line numbers.
+#
+#  On the host it forwards commands into the Docker container.
+#  Inside the container it does the actual work.
+#
+set -euo pipefail
+cd "$(dirname "$0")"
+
+G=$'\033[32m'; Y=$'\033[33m'; R=$'\033[31m'; B=$'\033[1m'; D=$'\033[2m'; N=$'\033[0m'
+
+# ---------------------------------------------------------------- host side
+if [ -z "${LARAVEL_BASIC_CONTAINER:-}" ]; then
+    case "${1:-}" in
+        serve|up)
+            exec docker compose up --build ;;
+        down)
+            exec docker compose down ;;
+        *)
+            tty=(-T)
+            if [ -t 0 ] && [ -t 1 ]; then tty=(); fi
+            if [ -n "$(docker compose ps -q --status running app 2>/dev/null)" ]; then
+                exec docker compose exec ${tty[@]+"${tty[@]}"} app bash ./basictisan "$@"
+            else
+                exec docker compose run --rm --no-deps ${tty[@]+"${tty[@]}"} app bash ./basictisan "$@"
+            fi ;;
+    esac
+fi
+
+# ----------------------------------------------------------- container side
+SOURCE_DIRS=(bootstrap framework app routes database)
+CONTROLLER_ZONE=(1000 8999)
+MIDDLEWARE_ZONE=(12000 19999)
+
+info() { printf "\n  ${B}${G} INFO ${N} %s\n\n" "$*"; }
+fail() { printf "\n  ${B}${R} ERROR ${N} %s\n\n" "$*" >&2; exit 1; }
+
+dotenv() {  # dotenv KEY -> value; the process environment wins
+    local v="${!1:-}"
+    if [ -z "$v" ] && [ -f .env ]; then
+        v="$(grep -E "^$1=" .env | head -1 | cut -d= -f2- | sed 's/^"//; s/"$//' | tr -d '\r')"
+    fi
+    printf '%s' "$v"
+}
+
+dots() {  # dots LABEL STATUS
+    local label="$1" status="$2" n=$(( 64 - ${#1} ))
+    [ $n -lt 3 ] && n=3
+    printf "  %s ${D}%s${N} %s\n" "$label" "$(printf '%*s' "$n" '' | tr ' ' '.')" "$status"
+}
+
+# Every .bas file, oldest first. When two files claim the same line,
+# the older one is named first: it was there first.
+sources() {
+    find "${SOURCE_DIRS[@]}" -name '*.bas' -printf '%T@ %p\n' 2>/dev/null | sort -n | cut -d' ' -f2-
+}
+
+# numbered: one "NUM<TAB>FILE<TAB>SRCLINE<TAB>STATEMENT" row per BASIC line.
+# Unnumbered lines are reported on stderr and make it exit 1.
+numbered() {
+    awk '
+        { sub(/\r$/, "") }
+        /^[ \t]*$/ { next }
+        /^[ \t]*[0-9]+([ \t]|$)/ {
+            s = $0; sub(/^[ \t]+/, "", s)
+            num = s; sub(/[^0-9].*$/, "", num)
+            rest = substr(s, length(num) + 1); sub(/^[ \t]+/, "", rest)
+            printf "%d\t%s\t%d\t%s\n", num + 0, FILENAME, FNR, rest
+            next
+        }
+        { printf "?SYNTAX ERROR IN %s:%d (line has no number)\n", FILENAME, FNR > "/dev/stderr"; bad = 1 }
+        END { exit bad }
+    ' "$@"
+}
+
+# The compiler: concatenate, sort by line number, refuse duplicates.
+cmd_build() {
+    local quiet="${1:-}" files rows
+    mkdir -p build
+    mapfile -t files < <(sources)
+    [ -n "$quiet" ] || info "Sorting ${#files[@]} files into one program."
+    rows="$(numbered "${files[@]}")" || fail "Lines without numbers. Run ./basictisan lint for the full list."
+
+    printf '%s\n' "$rows" | sort -t$'\t' -k1,1n -s | awk -F'\t' '
+        function name(f) { sub(/^.*\//, "", f); sub(/\.bas$/, "", f); return f }
+        NR > 1 && $1 == prev {
+            printf "?DUPLICATE LINE %d IN %s AND %s\n", $1, name(prevfile), name($2) > "/dev/stderr"
+            exit 1
+        }
+        {
+            prev = $1; prevfile = $2; stmt = $4; up = toupper(stmt)
+            if (stmt == "") stmt = "REM"
+            # Outside framework/, every line tells LN& where we are, the way a
+            # real interpreter would know. abort() reads it.
+            if ($2 !~ /^framework\// && up !~ /^(REM|DATA)([^A-Z0-9_]|$)/ && up !~ /^'\''/)
+                printf "%d LN& = %d: %s\n", $1, $1, stmt > "build/APP.bas"
+            else
+                printf "%d %s\n", $1, stmt > "build/APP.bas"
+            printf "%d\t%s\t%d\n", $1, $2, $3 > "build/APP.map"
+        }
+    ' || fail "The build stopped. Two files cannot share a line number."
+
+    if [ -z "$quiet" ]; then
+        printf '%s\n' "$rows" | awk -F'\t' '
+            !($2 in lo) { order[++n] = $2; lo[$2] = $1 }
+            { if ($1 < lo[$2]) lo[$2] = $1; if ($1 > hi[$2]) hi[$2] = $1; cnt[$2]++ }
+            END { for (i = 1; i <= n; i++) { f = order[i]; printf "%d\t%s\t%d-%d\t%d\n", lo[f], f, lo[f], hi[f], cnt[f] } }
+        ' | sort -n | while IFS=$'\t' read -r _ f range cnt; do
+            dots "$f" "${D}${cnt} lines${N} ${G}${range}${N}"
+        done
+        echo
+    fi
+
+    local log
+    if ! log="$(fbc -lang qb -ex -x build/app build/APP.bas 2>&1)"; then
+        printf '%s\n' "$log" | sed -nE 's/^.*APP\.bas\(([0-9]+)\) error [0-9]+: (.*)$/\1\t\2/p' | head -5 |
+        while IFS=$'\t' read -r phys msg; do
+            local where; where="$(sed -n "${phys}p" build/APP.map)"
+            printf "  ${R}?SYNTAX ERROR IN %s${N} ${D}(%s:%s)${N}\n      %s\n" \
+                "$(cut -f1 <<<"$where")" "$(cut -f2 <<<"$where")" "$(cut -f3 <<<"$where")" "$msg"
+        done
+        printf '%s\n' "$log" | grep -q 'APP\.bas(' || printf '%s\n' "$log"
+        fail "fbc refused the program."
+    fi
+    [ -n "$quiet" ] || printf "  ${G}build/app${N} compiled from %s lines. ${B}READY.${N}\n\n" "$(wc -l < build/APP.bas)"
+}
+
+ensure_built() { [ -x build/app ] || cmd_build quiet; }
+
+basic() {  # basic COMMAND: run the program in console mode
+    ensure_built
+    mkdir -p "$(db_dir)"
+    BASICTISAN_COMMAND="$1" ./build/app
+}
+
+cmd_lint() {
+    local bad=0 out
+    mapfile -t files < <(sources)
+    out="$(numbered "${files[@]}" 2>&1 >/dev/null)" || true
+    if [ -n "$out" ]; then printf '%s\n' "$out" | sed 's/^/  /'; bad=$(printf '%s\n' "$out" | wc -l); fi
+    # Every line inside the range its header claims, in ascending order.
+    local more
+    more="$(numbered "${files[@]}" 2>/dev/null | awk -F'\t' '
+        $2 != file { file = $2; last = -1; lo = ""; hi = ""
+                     if (match($4, /LINES [0-9]+-[0-9]+/)) { split(substr($4, RSTART + 6, RLENGTH - 6), r, "-"); lo = r[1] + 0; hi = r[2] + 0 } }
+        lo != "" && ($1 < lo || $1 > hi) { printf "?OUT OF RANGE ERROR IN %s:%d (line %d is outside %d-%d)\n", $2, $3, $1, lo, hi }
+        $1 <= last { printf "?OUT OF ORDER ERROR IN %s:%d (line %d after %d)\n", $2, $3, $1, last }
+        { last = $1 }')" || true
+    if [ -n "$more" ]; then printf "  ${R}%s${N}\n" "$more"; bad=$((bad + $(printf '%s\n' "$more" | wc -l))); fi
+    [ $bad -eq 0 ] || fail "$bad problem(s). Every line needs a number, inside its file's range."
+    info "All ${#files[@]} files are numbered, ordered and in range. READY."
+}
+
+# Renumber every file by tens from the start of its range, and rewrite every
+# GOTO, GOSUB, THEN, ELSE, RESTORE and RESUME that points at a moved line.
+cmd_renum() {
+    cmd_build quiet >/dev/null || fail "Fix the build before renumbering."
+    mapfile -t files < <(sources)
+    perl -e '
+        use strict; use warnings;
+        my (%map, %lines, $moved, $refs, $changed) = ((), (), 0, 0, 0);
+        for my $f (@ARGV) {
+            open my $fh, "<", $f or die "$f: $!"; my @l = <$fh>; close $fh;
+            $lines{$f} = \@l;
+            my ($lo, $hi);
+            for (@l) { if (/^\s*\d+\s.*?LINES\s+(\d+)-(\d+)/) { ($lo, $hi) = ($1, $2) } last if /^\s*\d+/ }
+            my @nums = map { /^\s*(\d+)/ ? $1 + 0 : () } @l;
+            next unless @nums;
+            $lo //= $nums[0]; $hi //= 2147483647;
+            my $n = $lo;
+            for my $old (@nums) {
+                die "?OVERFLOW ERROR IN $f: line $n is past the end of its range ($lo-$hi)\n" if $n > $hi;
+                $map{$old} = $n; $moved++ if $n != $old; $n += 10;
+            }
+        }
+        my $kw = qr/\b(GOTO|GOSUB|THEN|ELSE|RESTORE|RESUME)(\s+)(\d+(?:\s*,\s*\d+)*)/i;
+        for my $f (@ARGV) {
+            my $dirty = 0;
+            for (@{ $lines{$f} }) {
+                next unless /^(\s*)(\d+)(.*)$/s;
+                my ($ind, $old, $rest) = ($1, $2 + 0, $3);
+                my ($out, $code) = ("", 1);
+                for my $part (split /("[^"]*"?)/, $rest) {
+                    if (!$code || $part =~ /^"/) { $out .= $part; next }
+                    if ($part =~ /^(.*?)(\bREM\b|\x27)(.*)$/is) {
+                        my ($c, $k, $t) = ($1, $2, $3);
+                        $c =~ s/$kw/$1.$2.join(", ", map { my $x = $_ + 0; exists $map{$x} ? ($refs++, $map{$x})[1] : $x } split m{\s*,\s*}, $3)/ge;
+                        $out .= $c . $k . $t; $code = 0; next;
+                    }
+                    $part =~ s/$kw/$1.$2.join(", ", map { my $x = $_ + 0; exists $map{$x} ? ($refs++, $map{$x})[1] : $x } split m{\s*,\s*}, $3)/ge;
+                    $out .= $part;
+                }
+                my $new = "$ind$map{$old}$out";
+                if ($new ne $_) { $_ = $new; $dirty = 1 }
+            }
+            if ($dirty) { open my $fh, ">", $f or die; print $fh @{ $lines{$f} }; close $fh; $changed++ }
+        }
+        printf "\n  RENUMBERED %d LINES IN %d FILES. %d REFERENCES UPDATED.\n", $moved, $changed, $refs;
+    ' "${files[@]}" || fail "RENUM gave up."
+    printf "  ${B}READY.${N}\n\n"
+}
+
+ranges() {  # every claimed range, "LO HI", from the file headers
+    for f in $(sources); do
+        grep -m1 -oE 'LINES [0-9]+-[0-9]+' "$f" | sed -E 's/LINES ([0-9]+)-([0-9]+)/\1 \2/' || true
+    done
+}
+
+cmd_make() {  # cmd_make controller|middleware NAME
+    local kind="$1" name="${2:-}" dir stub zlo zhi
+    [[ "$name" =~ ^[A-Za-z][A-Za-z0-9]*$ ]] || fail "Usage: basictisan make:$kind NAME"
+    case "$kind" in
+        controller) dir=app/Http/Controllers; stub=stubs/controller.stub
+                    zlo=${CONTROLLER_ZONE[0]}; zhi=${CONTROLLER_ZONE[1]}
+                    [[ "$name" == *Controller ]] || name="${name}Controller" ;;
+        middleware) dir=app/Http/Middleware; stub=stubs/middleware.stub
+                    zlo=${MIDDLEWARE_ZONE[0]}; zhi=${MIDDLEWARE_ZONE[1]} ;;
+    esac
+    local file="$dir/$name.bas"
+    [ -e "$file" ] && fail "${kind^} [$file] already exists."
+    local used start="" b lo hi
+    used="$(ranges)"
+    for (( b = zlo; b + 999 <= zhi; b += 1000 )); do
+        local free=1
+        while read -r lo hi; do
+            [ -z "$lo" ] && continue
+            if [ "$lo" -le $((b + 999)) ] && [ "$hi" -ge "$b" ]; then free=0; break; fi
+        done <<<"$used"
+        if [ $free -eq 1 ]; then start=$b; break; fi
+    done
+    [ -n "$start" ] || fail "?OUT OF MEMORY ERROR. No free line range left between $zlo and $zhi."
+    local end=$((start + 999))
+    awk -v base="$start" -v name="$name" -v s="$start" -v e="$end" '
+        { gsub(/\{\{ NAME \}\}/, name); gsub(/\{\{ START \}\}/, s); gsub(/\{\{ END \}\}/, e)
+          n = $0; sub(/[^0-9].*$/, "", n); printf "%d%s\n", n + base, substr($0, length(n) + 1) }
+    ' "$stub" > "$file"
+    info "${kind^} [$file] created successfully. Lines ${start}-${end} reserved."
+}
+
+db_dir() { local d; d="$(dotenv DB_DATABASE)"; printf '%s' "${d:-database/data}"; }
+
+lines_of() { if [ -f "$1" ]; then wc -l < "$1"; else echo 0; fi; }
+
+cmd_migrate() {
+    local seed="${1:-}" log before after
+    log="$(db_dir)/migrations.dat"
+    before=$(lines_of "$log")
+    basic migrate
+    after=$(lines_of "$log")
+    if [ "$seed" = "--seed" ] && [ "$after" -gt "$before" ]; then basic db:seed; fi
+    return 0
+}
+
+cmd_fresh() {
+    local dir; dir="$(db_dir)"
+    info "Dropping all tables. They were only files."
+    mkdir -p "$dir"; rm -f "$dir"/*.dat
+    cmd_migrate "${1:-}"
+}
+
+cmd_key() {
+    [ -f .env ] || cp .env.example .env
+    local key="basic:$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+    if grep -q '^APP_KEY=' .env; then
+        sed -i "s/^APP_KEY=.*/APP_KEY=$key/" .env
+    else
+        echo "APP_KEY=$key" >> .env
+    fi
+    info "Application key set successfully."
+}
+
+cmd_list_program() {  # LIST 2000-2999
+    local from="${1%-*}" to="${1#*-}"
+    [[ "$from" =~ ^[0-9]+$ && "$to" =~ ^[0-9]+$ ]] || fail "Usage: basictisan list FROM-TO"
+    mapfile -t files < <(sources)
+    numbered "${files[@]}" 2>/dev/null | sort -t$'\t' -k1,1n -s |
+        awk -F'\t' -v a="$from" -v b="$to" '$1 >= a && $1 <= b { printf "%d %s\n", $1, $4 }'
+    printf "${B}READY.${N}\n"
+}
+
+cmd_test() {
+    export DB_DATABASE=storage/framework/testing
+    local out
+    out="$(cmd_build quiet 2>&1)" || { printf '%s\n' "$out"; exit 1; }
+    cmd_fresh --seed >/dev/null
+    set +e +o pipefail
+    source tests/TestCase.sh
+    for f in tests/Feature/*.sh; do
+        test_file "$f"
+    done
+    test_summary
+}
+
+cmd_about() {
+    echo
+    printf "  ${B}Environment${N}\n"
+    dots "Application Name" "$(dotenv APP_NAME)"
+    dots "Environment" "$(dotenv APP_ENV)"
+    dots "Compiler" "$(fbc --version | head -1 | cut -d, -f1) (-lang qb)"
+    dots "Web Server" "$(lighttpd -v 2>&1 | head -1 | cut -d' ' -f1)"
+    dots "Database" "$(dotenv DB_CONNECTION) ($(db_dir))"
+    dots "Namespaces" "Line numbers"
+    dots "GOTO" "Considered helpful"
+    dots "Understanding" "Optional"
+    echo
+}
+
+cmd_help() {
+    cat <<EOF
+
+  ${B}Laravel for BASIC${N} ${G}v0.1.0${N}
+
+  ${Y}Usage:${N}
+    ./basictisan <command> [arguments]
+
+  ${Y}Available commands:${N}
+    ${G}serve${N}               Start the development server (Docker, on the host)
+    ${G}down${N}                Stop it
+    ${G}about${N}               Display basic information about your application
+    ${G}build${N}               Sort every file into one program and compile it
+    ${G}inspire${N}             Display an inspiring quote
+    ${G}key:generate${N}        Set the application key
+    ${G}lint${N}                Check that every line has a number, in range
+    ${G}list${N} FROM-TO        LIST the program, e.g. list 2000-2999
+    ${G}renum${N}               Renumber every file by tens and fix every GOTO
+    ${G}test${N}                Run the feature tests
+  ${Y}db${N}
+    ${G}db:seed${N}             Seed the database (READ ... DATA)
+  ${Y}make${N}
+    ${G}make:controller${N}     Create a controller and reserve the next free line range
+    ${G}make:middleware${N}     Create a middleware and reserve the next free line range
+  ${Y}migrate${N}
+    ${G}migrate${N}             Run the database migrations [--seed]
+    ${G}migrate:fresh${N}       Drop all tables and re-run all migrations [--seed]
+  ${Y}route${N}
+    ${G}route:list${N}          List all registered routes
+
+EOF
+}
+
+case "${1:-help}" in
+    build)            cmd_build ;;
+    lint)             cmd_lint ;;
+    renum)            cmd_renum ;;
+    list)             if [ -n "${2:-}" ]; then cmd_list_program "$2"; else cmd_help; fi ;;
+    migrate)          cmd_migrate "${2:-}" ;;
+    migrate:fresh)    cmd_fresh "${2:-}" ;;
+    db:seed)          basic db:seed ;;
+    route:list)       basic route:list ;;
+    inspire)          basic inspire ;;
+    key:generate)     cmd_key ;;
+    make:controller)  cmd_make controller "${2:-}" ;;
+    make:middleware)  cmd_make middleware "${2:-}" ;;
+    test)             cmd_test ;;
+    about)            cmd_about ;;
+    serve)            exec lighttpd -D -f /app/docker/lighttpd.conf ;;
+    help|-h|--help)   cmd_help ;;
+    *) fail "?SYNTAX ERROR. Command \"$1\" is not defined." ;;
+esac

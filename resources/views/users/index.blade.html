@@ -1,0 +1,20 @@
+@extends('layouts.app')
+@section('title', 'Users')
+@section('content')
+<p>LOAD "USERS.DAT"</p>
+<p class="dim">SEARCHING FOR USERS.DAT
+LOADING
+{{ COUNT$ }} RECORDS FOUND</p>
+<table>
+<tr><th>ID</th><th>NAME$</th><th>EMAIL$</th></tr>
+{!! ROWS$ !!}
+</table>
+<p>INPUT "NEW USER"</p>
+<form method="POST" action="/users">
+@csrf
+<label>NAME$? <input name="name" autocomplete="off"></label>
+<label>EMAIL$? <input name="email" autocomplete="off"></label>
+<button type="submit">RUN</button>
+</form>
+<p>GOTO <a href="/">10</a></p>
+@endsection
