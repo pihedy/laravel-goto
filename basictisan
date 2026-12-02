@@ -18,11 +18,14 @@ if [ -z "${LARAVEL_BASIC_CONTAINER:-}" ]; then
         down)
             exec docker compose down ;;
         bench)
-            # PHP is not in our image, and it shouldn't have to be: run the
-            # benchmark in the official PHP image, so PHP plays at home.
+            # Every contender plays at home: Go and Rust are compiled in their
+            # official images, and the race runs in the official PHP image.
             [ -f build/app ] || "$0" build
             dir="$(pwd)"; command -v cygpath >/dev/null && dir="$(cygpath -m "$dir")"
-            MSYS_NO_PATHCONV=1 exec docker run --rm -v "$dir:/app" -w /app php:8.3-cli bash bench/run.sh "${2:-500}" ;;
+            export MSYS_NO_PATHCONV=1
+            [ -f bench/bin/users-go ] || docker run --rm -v "$dir:/app" -w /app golang:1.23-bookworm bash bench/compile.sh go
+            [ -f bench/bin/users-rs ] || docker run --rm -v "$dir:/app" -w /app rust:1-slim-bookworm bash bench/compile.sh rust
+            exec docker run --rm -v "$dir:/app" -w /app php:8.3-cli bash bench/run.sh "${2:-500}" ;;
         *)
             tty=(-T)
             if [ -t 0 ] && [ -t 1 ]; then tty=(); fi
@@ -330,7 +333,7 @@ cmd_help() {
     ${G}lint${N}                Check that every line has a number, in range
     ${G}list${N} FROM-TO        LIST the program, e.g. list 2000-2999
     ${G}renum${N}               Renumber every file by tens and fix every GOTO
-    ${G}bench${N} [N]           Benchmark against PHP (in the official PHP image)
+    ${G}bench${N} [N]           Benchmark against PHP, Go and Rust
     ${G}test${N}                Run the feature tests
   ${Y}db${N}
     ${G}db:seed${N}             Seed the database (READ ... DATA)

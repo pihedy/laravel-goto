@@ -2,10 +2,12 @@
 
 | | ms / request | Requests / sec | Size |
 | --- | ---: | ---: | ---: |
-| **Laravel for BASIC** | **1.08** | **927** | **170 KB** |
-| Plain PHP 8.3 | 10.25 | 98 | 20 MB |
+| **Laravel for BASIC** | **1.24** | **807** | **170 KB** |
+| Rust | 1.31 | 791 | 347 KB |
+| Go | 1.70 | 589 | 1.4 MB |
+| PHP 8.3 | 17.01 | 59 | 20 MB |
 
-**9.5× faster than PHP. 120× smaller.**<br>
+**Faster than Go. Smaller than Rust. 14× faster than PHP. Since 1964.**<br>
 <sub>Measured with `./basictisan bench`. Terms and conditions apply: see [Performance](#performance).</sub>
 
 ```
@@ -190,7 +192,7 @@ The last one isn't hand-written: real runtime errors are caught by `ON ERROR GOT
 ./basictisan route:list
 ./basictisan migrate:fresh --seed
 ./basictisan test
-./basictisan bench                    # vs PHP. Spoiler: 9.5x
+./basictisan bench                    # vs PHP, Go and Rust
 ./basictisan inspire
 ./basictisan about
 ```
@@ -298,30 +300,34 @@ my-app/
 
 ## Performance
 
-We benchmarked Laravel for BASIC against PHP on the same page: `GET /users`, rendered from the same data file, one fresh process per request, the way CGI does it. To keep it fair, PHP got every advantage: no framework, no Composer, no Laravel, just one plain PHP file ([bench/users.php](bench/users.php)), running in the official `php:8.3-cli` image.
+We benchmarked Laravel for BASIC against PHP, Go and Rust on the same page: `GET /users`, rendered from the same data file, one fresh process per request, the way CGI does it. Every contender plays at home: Go and Rust are compiled in their official images with the standard library only, and the race runs in the official `php:8.3-cli` image. To keep it fair, the others got every advantage: no framework, no router, no middleware, no templates, just one plain file each ([bench/](bench/)).
 
 ```bash
 ./basictisan bench        # or: ./basictisan bench 5000
 ```
 
-| Setup (1000 requests)              | ms / request | Requests / sec |
-| ---------------------------------- | -----------: | -------------: |
-| **Laravel for BASIC**              |     **1.08** |        **927** |
-| Plain PHP 8.3                      |        10.25 |             98 |
-| Plain PHP 8.3 + OPcache            |        14.75 |             68 |
+| Setup (2000 requests)              | ms / request | Requests / sec | Binary   |
+| ---------------------------------- | -----------: | -------------: | -------: |
+| Rust (`rustc -C opt-level=3`)      |         1.04 |            965 |   347 KB |
+| **Laravel for BASIC**              |     **1.24** |        **807** | **170 KB** |
+| Go 1.23                            |         1.70 |            589 |  1.4 MB  |
+| Plain PHP 8.3                      |        17.01 |             59 |   20 MB  |
+| Plain PHP 8.3 + OPcache            |        21.55 |             46 |   20 MB  |
 
-**BASIC is 9.5× faster than PHP.** The compiled application, framework included, is **170 KB**. The PHP interpreter alone is 20 MB, **120× larger**, and it hasn't read your code yet.
+**BASIC is 1.4× faster than Go and 14× faster than PHP.** It ships a binary **half the size of Rust's**, 8× smaller than Go's, and 120× smaller than the PHP interpreter, which hasn't read your code yet.
 
-| Other metrics                      | PHP             | Laravel for BASIC          |
-| ---------------------------------- | --------------- | -------------------------- |
-| Years of production experience     | 31              | **62**                     |
-| Dependencies in `vendor/`          | Hundreds        | **Zero. There is no vendor.** |
-| Namespaces                         | Thousands       | **One. It goes up to 60190.** |
-| Lines that can share a number      | Any             | **None. The build checks.** |
-| Time to first `GOTO`               | Never           | **Line 140**               |
+Rust was 0.2 ms faster. Rust also skipped routing, middleware, Blade, CSRF and the request log, all of which Laravel for BASIC did inside those 1.24 ms. We look forward to a rematch once Rust has a framework.
+
+| Other metrics                      | PHP / Go / Rust          | Laravel for BASIC          |
+| ---------------------------------- | ------------------------ | -------------------------- |
+| Years of production experience     | 31 / 17 / 11             | **62**                     |
+| Dependencies in `vendor/`          | Hundreds                 | **Zero. There is no vendor.** |
+| Namespaces                         | Thousands                | **One. It goes up to 60190.** |
+| Lines that can share a number      | Any                      | **None. The build checks.** |
+| Time to first `GOTO`               | Optional / optional / impossible | **Line 140**     |
 
 > [!NOTE]
-> Measured on the author's laptop (Docker Desktop on Windows), with numbers that vary from run to run. Yes, we compared a compiled binary to an interpreter starting from scratch on every request. Yes, PHP-FPM keeps PHP warm between requests and would win easily. No, we will not be benchmarking that. We also didn't benchmark Laravel itself, out of respect.
+> Measured on the author's laptop (Docker Desktop on Windows). Numbers vary from run to run: Rust always won, and on some runs BASIC and Go finished neck and neck. Yes, PHP starts an interpreter from scratch on every request, and PHP-FPM, which keeps it warm, would win easily. No, we will not be benchmarking that. We also didn't benchmark Laravel itself, out of respect.
 
 ## Roadmap
 
