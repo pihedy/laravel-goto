@@ -1,15 +1,5 @@
 <div align="center">
 
-| | ms / request | Requests / sec | Size |
-| --- | ---: | ---: | ---: |
-| **Laravel for BASIC** | **1.24** | **807** | **170 KB** |
-| Rust | 1.31 | 791 | 347 KB |
-| Go | 1.70 | 589 | 1.4 MB |
-| PHP 8.3 | 17.01 | 59 | 20 MB |
-
-**Faster than Go. Smaller than Rust. 14× faster than PHP. Since 1964.**<br>
-<sub>Measured with `./basictisan bench`. Terms and conditions apply: see [Performance](#performance).</sub>
-
 ```
  ██╗      █████╗ ██████╗  █████╗ ██╗   ██╗███████╗██╗
  ██║     ██╔══██╗██╔══██╗██╔══██╗██║   ██║██╔════╝██║
@@ -44,6 +34,16 @@
 [Contributing](#contributing)
 
 </div>
+
+| | ms / request | Requests / sec | Size |
+| --- | ---: | ---: | ---: |
+| **Laravel for BASIC** | **1.24** | **807** | **170 KB** |
+| Rust | 1.31 | 791 | 347 KB |
+| Go | 1.70 | 589 | 1.4 MB |
+| PHP 8.3 | 17.01 | 59 | 20 MB |
+
+**Faster than Go. Smaller than Rust. 14× faster than PHP. Since 1964.**<br>
+<sub>Measured with `./basictisan bench`. Terms and conditions apply: see [Performance](#performance).</sub>
 
 ---
 
