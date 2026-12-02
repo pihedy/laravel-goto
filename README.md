@@ -1,5 +1,13 @@
 <div align="center">
 
+| | ms / request | Requests / sec | Size |
+| --- | ---: | ---: | ---: |
+| **Laravel for BASIC** | **1.08** | **927** | **170 KB** |
+| Plain PHP 8.3 | 10.25 | 98 | 20 MB |
+
+**9.5× faster than PHP. 120× smaller.**<br>
+<sub>Measured with `./basictisan bench`. Terms and conditions apply: see [Performance](#performance).</sub>
+
 ```
  ██╗      █████╗ ██████╗  █████╗ ██╗   ██╗███████╗██╗
  ██║     ██╔══██╗██╔══██╗██╔══██╗██║   ██║██╔════╝██║
