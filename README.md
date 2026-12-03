@@ -45,6 +45,10 @@
 **Faster than Go. Smaller than Rust. 14× faster than PHP. Since 1964.**<br>
 <sub>Measured with `./basictisan bench`. Terms and conditions apply: see [Performance](#performance).</sub>
 
+🧩 **Part of the movement:** Laravel GOTO is proudly listed in<br>
+**[Laravel for Laravel Ports](https://github.com/pihedy/laravel-for-laravel-ports)**, the collection of Laravel ports nobody asked for.<br>
+<sub>Rust, Go, COBOL, BASIC… and now emoji. Go see the others. 😁</sub>
+
 ---
 
 > [!IMPORTANT]
